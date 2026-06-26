@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>脚本工坊 - 信息流脚本撰写工具</title>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f5f6fa;--surface:#fff;--surface2:#f0f1f5;--border:#e2e4ea;
+  --text:#1a1d23;--text2:#5a5f6d;--text3:#9298a6;
+  --primary:#4f6ef7;--primary-light:#eef1fe;--primary-dark:#3a56d4;
+  --danger:#ef4444;--danger-light:#fef2f2;
+  --success:#22c55e;--success-light:#f0fdf4;
+  --shadow:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 12px rgba(0,0,0,.08);
+  --radius:10px;--radius-sm:6px;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.6;overflow:hidden;height:100vh}
+input,select,textarea,button{font-family:inherit;font-size:inherit}
+
+/* ===== Top Bar ===== */
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--border);height:60px;flex-shrink:0}
+.topbar .logo{font-size:18px;font-weight:700;color:var(--primary);white-space:nowrap;letter-spacing:-.5px}
+.topbar .logo span{color:var(--text2);font-weight:400;font-size:13px;margin-left:6px}
+.topbar .title-input{flex:1;max-width:320px;padding:6px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;background:var(--surface2);outline:none;transition:border .2s}
+.topbar .title-input:focus{border-color:var(--primary);background:#fff}
+.topbar .meta{display:flex;gap:10px;align-items:center}
+.topbar .meta select,.topbar .meta input[type=date]{padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface2);color:var(--text);outline:none}
+.topbar .meta select:focus,.topbar .meta input[type=date]:focus{border-color:var(--primary)}
+.topbar .actions{display:flex;gap:8px;margin-left:auto}
+
+.btn{padding:6px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:13px;cursor:pointer;transition:all .15s;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.btn:hover{background:var(--surface2);border-color:#c8cbd4}
+.btn-primary{background:var(--primary);color:#fff;border-color:var(--primary)}
+.btn-primary:hover{background:var(--primary-dark);border-color:var(--primary-dark)}
+.btn-danger{color:var(--danger);border-color:var(--danger)}
+.btn-danger:hover{background:var(--danger-light)}
+.btn-sm{padding:3px 8px;font-size:12px}
+.btn-icon{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);font-size:16px}
+
+/* ===== Template Selector ===== */
+.template-bar{display:flex;align-items:center;gap:8px;padding:10px 24px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+.template-bar label{font-size:13px;color:var(--text2);white-space:nowrap;font-weight:500}
+.template-chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{padding:4px 12px;border-radius:20px;font-size:12px;background:var(--surface2);color:var(--text2);cursor:pointer;border:1px solid transparent;transition:all .15s;white-space:nowrap}
+.chip:hover{color:var(--primary);background:var(--primary-light)}
+.chip.active{background:var(--primary-light);color:var(--primary);border-color:var(--primary);font-weight:500}
+
+/* ===== Main Layout ===== */
+.main{display:flex;flex:1;overflow:hidden;height:calc(100vh - 60px - 45px - 44px)}
+.editor-panel{flex:6;overflow-y:auto;padding:20px 24px;border-right:1px solid var(--border)}
+.preview-panel{flex:4;overflow-y:auto;padding:20px 24px;background:var(--surface2)}
+
+/* ===== Shot Cards ===== */
+.shot-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;transition:box-shadow .2s,border-color .2s;position:relative}
+.shot-card:hover{box-shadow:var(--shadow-md);border-color:#c8cbd4}
+.shot-card.dragging{opacity:.4;border-style:dashed}
+.shot-card.drag-over{border-color:var(--primary);border-style:dashed;background:var(--primary-light)}
+.shot-card .card-header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.shot-card .card-num{width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0}
+.shot-card .card-fields{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:start}
+.shot-card .field-label{font-size:12px;color:var(--text3);line-height:32px;text-align:right;white-space:nowrap}
+.shot-card .field-label::after{content:'：'}
+.shot-card select,.shot-card input,.shot-card textarea{padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;outline:none;transition:border .2s;background:#fff;width:100%}
+.shot-card select:focus,.shot-card input:focus,.shot-card textarea:focus{border-color:var(--primary)}
+.shot-card textarea{resize:vertical;min-height:56px;line-height:1.5}
+.shot-card textarea.copywriting{min-height:80px;font-weight:500}
+.shot-card .duration-input{width:70px;text-align:center}
+.shot-card .card-actions{position:absolute;top:10px;right:10px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.shot-card:hover .card-actions{opacity:1}
+.shot-card .drag-handle{cursor:grab;color:var(--text3);font-size:18px;line-height:1;margin-right:2px;user-select:none}
+.shot-card .drag-handle:active{cursor:grabbing}
+
+.add-shot-btn{width:100%;padding:12px;border:2px dashed var(--border);border-radius:var(--radius);background:transparent;color:var(--text3);font-size:14px;cursor:pointer;transition:all .15s;margin-top:4px}
+.add-shot-btn:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+
+/* ===== Preview ===== */
+.preview-header{margin-bottom:16px}
+.preview-header h2{font-size:16px;font-weight:600;margin-bottom:4px}
+.preview-header .meta-info{font-size:12px;color:var(--text3)}
+.preview-header .total-duration{font-size:13px;color:var(--primary);font-weight:500;margin-top:4px}
+.preview-table{width:100%;border-collapse:collapse;font-size:13px;background:var(--surface);border-radius:var(--radius);overflow:hidden}
+.preview-table th{background:var(--primary);color:#fff;padding:8px 10px;text-align:left;font-weight:500;font-size:12px;white-space:nowrap}
+.preview-table td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.preview-table tr:last-child td{border-bottom:none}
+.preview-table tr:hover td{background:var(--primary-light)}
+.preview-table .col-num{width:36px;text-align:center;color:var(--text3)}
+.preview-table .col-type{width:60px;white-space:nowrap}
+.preview-table .col-dur{width:50px;text-align:center;white-space:nowrap}
+.preview-table .col-visual{width:28%}
+.preview-table .col-copy{width:35%}
+.preview-table .col-note{width:18%;color:var(--text2);font-size:12px}
+
+/* ===== Footer ===== */
+.footer{display:flex;align-items:center;gap:16px;padding:8px 24px;background:var(--surface);border-top:1px solid var(--border);font-size:12px;color:var(--text3);height:44px;flex-shrink:0}
+.footer .stat{display:flex;align-items:center;gap:4px}
+
+/* ===== Toast ===== */
+.toast{position:fixed;top:20px;right:20px;padding:10px 20px;border-radius:var(--radius-sm);color:#fff;font-size:13px;z-index:9999;opacity:0;transform:translateY(-10px);transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{background:var(--success)}
+.toast.error{background:var(--danger)}
+.toast.info{background:var(--primary)}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#c8cbd4;border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:#a0a4ae}
+
+/* ===== Empty State ===== */
+.empty-state{text-align:center;padding:60px 20px;color:var(--text3)}
+.empty-state .icon{font-size:48px;margin-bottom:12px;opacity:.4}
+.empty-state p{font-size:14px;margin-bottom:16px}
+</style>
+</head>
+<body>
+
+<!-- Top Bar -->
+<div class="topbar">
+  <div class="logo">脚本工坊<span>信息流脚本撰写</span></div>
+  <input class="title-input" id="scriptTitle" placeholder="输入脚本标题..." value="">
+  <div class="meta">
+    <select id="platform"><option value="">选择平台</option><option>抖音</option><option>快手</option><option>小红书</option><option>视频号</option><option>B站</option><option>其他</option></select>
+    <input type="text" id="brand" placeholder="品牌/产品" style="width:120px">
+    <input type="date" id="scriptDate">
+  </div>
+  <div class="actions">
+    <button class="btn" onclick="importJSON()" title="导入JSON">📥 导入</button>
+    <button class="btn" onclick="exportJSON()">📤 导出JSON</button>
+    <button class="btn" onclick="exportWord()">📄 导出Word</button>
+    <button class="btn btn-primary" onclick="exportExcel()">📊 导出Excel</button>
+  </div>
+</div>
+
+<!-- Template Bar -->
+<div class="template-bar">
+  <label>选择模板：</label>
+  <div class="template-chips" id="templateChips"></div>
+</div>
+
+<!-- Main Content -->
+<div class="main">
+  <!-- Editor Panel -->
+  <div class="editor-panel" id="editorPanel">
+    <div id="shotList"></div>
+    <button class="add-shot-btn" onclick="addShot()">+ 添加分镜</button>
+  </div>
+
+  <!-- Preview Panel -->
+  <div class="preview-panel" id="previewPanel">
+    <div class="preview-header">
+      <h2 id="previewTitle">脚本预览</h2>
+      <div class="meta-info" id="previewMeta"></div>
+      <div class="total-duration" id="previewDuration"></div>
+    </div>
+    <table class="preview-table" id="previewTable">
+      <thead>
+        <tr><th class="col-num">#</th><th class="col-type">镜头</th><th class="col-visual">画面描述</th><th class="col-copy">文案/台词</th><th class="col-dur">时长</th><th class="col-note">备注</th></tr>
+      </thead>
+      <tbody id="previewBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  <span class="stat">📋 分镜数：<strong id="statShots">0</strong></span>
+  <span class="stat">⏱ 总时长：<strong id="statDuration">0s</strong></span>
+  <span style="margin-left:auto">数据自动保存至浏览器本地</span>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Hidden file input -->
+<input type="file" id="fileInput" accept=".json" style="display:none">
+
+<script>
+// ===== Templates =====
+const TEMPLATES = [
+  {
+    id: 'blank', name: '空白脚本', desc: '自由添加分镜',
+    shots: []
+  },
+  {
+    id: 'pain', name: '痛点引流型', desc: '黄金3秒→痛点→方案→产品→CTA',
+    shots: [
+      {type:'口播',visual:'达人直面镜头，表情惊讶/共鸣',copy:'[黄金3秒文案] 你是不是也遇到过这个问题？',duration:3,note:''},
+      {type:'特写',visual:'痛点场景特写，配合音效',copy:'[痛点放大] 每次都特别崩溃，对吧？',duration:5,note:'可加叹气音效'},
+      {type:'中景',visual:'达人展示解决方案',copy:'[解决方案] 后来我发现了这个方法，真的绝了！',duration:4,note:''},
+      {type:'特写',visual:'产品展示/使用过程',copy:'[产品展示] 就是这个，用起来特别方便...',duration:6,note:'展示核心卖点'},
+      {type:'口播',visual:'达人指向链接/购物车',copy:'[CTA] 链接放在下面了，趁现在有活动赶紧冲！',duration:3,note:'加箭头贴纸'}
+    ]
+  },
+  {
+    id: 'scene', name: '场景代入型', desc: '场景→冲突→产品→效果→转化',
+    shots: [
+      {type:'全景',visual:'生活场景全景，氛围感',copy:'[场景引入] 画面：日常生活场景',duration:3,note:'BGM轻柔'},
+      {type:'中景',visual:'冲突/烦恼表现',copy:'[冲突制造] 又来了...每次都这样',duration:4,note:'表情要真实'},
+      {type:'特写',visual:'产品出现/登场',copy:'[产品介入] 直到我遇到它',duration:3,note:'产品亮相特效'},
+      {type:'对比',visual:'使用前后对比画面',copy:'[效果对比] 看到区别了吗？真的不一样',duration:5,note:'左右分屏对比'},
+      {type:'口播',visual:'达人引导下单',copy:'[引导转化] 现在入手真的划算，点击下方链接',duration:3,note:'加购物车引导'}
+    ]
+  },
+  {
+    id: 'talk', name: '口播种草型', desc: '话题→亲测→卖点×3→福利→下单',
+    shots: [
+      {type:'口播',visual:'达人自然状态，日常感',copy:'[话题开场] 姐妹们！今天必须跟你们分享这个宝藏',duration:3,note:'开场要自然'},
+      {type:'口播',visual:'达人手持产品，展示实物',copy:'[亲测体验] 我自己用了两周，真的被惊艳到了',duration:4,note:''},
+      {type:'特写',visual:'卖点1展示',copy:'[卖点1] 首先这个质地，也太舒服了吧',duration:4,note:''},
+      {type:'特写',visual:'卖点2展示',copy:'[卖点2] 然后你看这个效果，绝了',duration:4,note:''},
+      {type:'特写',visual:'卖点3展示',copy:'[卖点3] 最关键的是，它还特别持久',duration:4,note:''},
+      {type:'口播',visual:'达人展示优惠信息',copy:'[限时福利] 今天有专属福利价，比平时便宜好多',duration:3,note:'弹出优惠贴纸'},
+      {type:'口播',visual:'手指下方，引导下单',copy:'[引导下单] 数量有限，赶紧冲！',duration:2,note:'加倒计时'}
+    ]
+  },
+  {
+    id: 'reverse', name: '剧情反转型', desc: '悬念→推进→反转→产品→CTA',
+    shots: [
+      {type:'中景',visual:'人物出场，设置悬念',copy:'[设定悬念] 你绝对猜不到接下来发生了什么...',duration:3,note:'悬疑BGM'},
+      {type:'全景',visual:'情节发展，氛围推进',copy:'[情节推进] 本来以为又是普通的一天...',duration:5,note:''},
+      {type:'特写',visual:'反转揭晓，表情变化',copy:'[反转揭晓] 结果！！居然...',duration:3,note:'反转音效'},
+      {type:'中景',visual:'产品自然植入',copy:'[产品植入] 其实多亏了这个小东西',duration:5,note:'植入要自然'},
+      {type:'口播',visual:'达人引导',copy:'[CTA] 你也试试看？链接在下面',duration:3,note:''}
+    ]
+  }
+];
+
+const SHOT_TYPES = ['口播','特写','中景','全景','近景','空镜','字幕卡','对比','分屏','定格','慢动作','快进','转场'];
+
+// ===== State =====
+let shots = [];
+let currentTemplate = 'blank';
+let dragSrcIndex = null;
+
+// ===== Init =====
+function init() {
+  const saved = localStorage.getItem('scriptStudio_data');
+  if (saved) {
+    try {
+      const data = JSON.parse(saved);
+      shots = data.shots || [];
+      currentTemplate = data.currentTemplate || 'blank';
+      document.getElementById('scriptTitle').value = data.title || '';
+      document.getElementById('platform').value = data.platform || '';
+      document.getElementById('brand').value = data.brand || '';
+      document.getElementById('scriptDate').value = data.date || '';
+    } catch(e) {
+      shots = [];
+    }
+  }
+  if (!shots.length && !currentTemplate) currentTemplate = 'blank';
+  renderTemplateChips();
+  renderShots();
+  updatePreview();
+  // auto-save on any input change
+  document.querySelectorAll('#scriptTitle,#platform,#brand,#scriptDate').forEach(el => {
+    el.addEventListener('input', autoSave);
+    el.addEventListener('change', autoSave);
+  });
+  document.getElementById('fileInput').addEventListener('change', handleFileImport);
+  // set default date
+  if (!document.getElementById('scriptDate').value) {
+    document.getElementById('scriptDate').value = new Date().toISOString().slice(0,10);
+  }
+}
+
+// ===== Template Chips =====
+function renderTemplateChips() {
+  const container = document.getElementById('templateChips');
+  container.innerHTML = TEMPLATES.map(t =>
+    `<div class="chip${currentTemplate===t.id?' active':''}" onclick="selectTemplate('${t.id}')" title="${t.desc}">${t.name}</div>`
+  ).join('');
+}
+
+function selectTemplate(id) {
+  const tpl = TEMPLATES.find(t => t.id === id);
+  if (!tpl) return;
+  if (shots.length > 0) {
+    if (!confirm('切换模板将清除当前分镜内容，是否继续？')) return;
+  }
+  currentTemplate = id;
+  shots = tpl.shots.map((s,i) => ({id: genId(), type:s.type, visual:s.visual, copy:s.copy, duration:s.duration, note:s.note}));
+  renderTemplateChips();
+  renderShots();
+  updatePreview();
+  autoSave();
+}
+
+// ===== Render Shots =====
+function genId() { return 'shot_' + Date.now() + '_' + Math.random().toString(36).slice(2,7) }
+
+function renderShots() {
+  const container = document.getElementById('shotList');
+  if (!shots.length) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">🎬</div><p>选择上方模板快速开始，或点击下方按钮添加分镜</p></div>`;
+    return;
+  }
+  container.innerHTML = shots.map((s, i) => `
+    <div class="shot-card" data-index="${i}" draggable="true"
+         ondragstart="onDragStart(event,${i})" ondragover="onDragOver(event,${i})"
+         ondragenter="onDragEnter(event)" ondragleave="onDragLeave(event)"
+         ondrop="onDrop(event,${i})" ondragend="onDragEnd(event)">
+      <div class="card-header">
+        <span class="drag-handle" title="拖拽排序">⠿</span>
+        <span class="card-num">${i+1}</span>
+        <select onchange="updateShot(${i},'type',this.value)" style="width:80px">
+          ${SHOT_TYPES.map(t => `<option${s.type===t?' selected':''}>${t}</option>`).join('')}
+        </select>
+        <input type="number" class="duration-input" value="${s.duration||''}" min="0" placeholder="秒"
+               onchange="updateShot(${i},'duration',+this.value||0)">
+        <span style="font-size:12px;color:var(--text3)">秒</span>
+      </div>
+      <div class="card-fields">
+        <span class="field-label">画面</span>
+        <textarea placeholder="描述拍摄画面..." onchange="updateShot(${i},'visual',this.value)">${escHtml(s.visual)}</textarea>
+        <span class="field-label">文案</span>
+        <textarea class="copywriting" placeholder="输入口播文案/字幕..." onchange="updateShot(${i},'copy',this.value)">${escHtml(s.copy)}</textarea>
+        <span class="field-label">备注</span>
+        <textarea placeholder="BGM、特效、道具等说明（可选）" rows="1" onchange="updateShot(${i},'note',this.value)">${escHtml(s.note)}</textarea>
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-sm" onclick="moveShot(${i},-1)" title="上移"${i===0?' disabled':''}>↑</button>
+        <button class="btn btn-sm" onclick="moveShot(${i},1)" title="下移"${i===shots.length-1?' disabled':''}>↓</button>
+        <button class="btn btn-sm" onclick="dupShot(${i})" title="复制">📋</button>
+        <button class="btn btn-sm btn-danger" onclick="delShot(${i})" title="删除">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function escHtml(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+// ===== Shot Operations =====
+function addShot() {
+  shots.push({id:genId(), type:'口播', visual:'', copy:'', duration:0, note:''});
+  renderShots();
+  updatePreview();
+  autoSave();
+  // scroll to bottom
+  const panel = document.getElementById('editorPanel');
+  setTimeout(() => panel.scrollTop = panel.scrollHeight, 50);
+}
+
+function updateShot(i, field, value) {
+  shots[i][field] = value;
+  updatePreview();
+  autoSave();
+}
+
+function moveShot(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= shots.length) return;
+  [shots[i], shots[j]] = [shots[j], shots[i]];
+  renderShots();
+  updatePreview();
+  autoSave();
+}
+
+function dupShot(i) {
+  const clone = {...shots[i], id: genId()};
+  shots.splice(i+1, 0, clone);
+  renderShots();
+  updatePreview();
+  autoSave();
+}
+
+function delShot(i) {
+  shots.splice(i, 1);
+  renderShots();
+  updatePreview();
+  autoSave();
+}
+
+// ===== Drag & Drop =====
+function onDragStart(e, i) {
+  dragSrcIndex = i;
+  e.target.closest('.shot-card').classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', i);
+}
+function onDragOver(e, i) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+function onDragEnter(e) { e.preventDefault(); e.target.closest('.shot-card')?.classList.add('drag-over'); }
+function onDragLeave(e) { e.target.closest('.shot-card')?.classList.remove('drag-over'); }
+function onDrop(e, targetIdx) {
+  e.preventDefault();
+  document.querySelectorAll('.shot-card').forEach(c => c.classList.remove('drag-over','dragging'));
+  if (dragSrcIndex === null || dragSrcIndex === targetIdx) return;
+  const item = shots.splice(dragSrcIndex, 1)[0];
+  shots.splice(targetIdx, 0, item);
+  dragSrcIndex = null;
+  renderShots();
+  updatePreview();
+  autoSave();
+}
+function onDragEnd(e) {
+  dragSrcIndex = null;
+  document.querySelectorAll('.shot-card').forEach(c => c.classList.remove('drag-over','dragging'));
+}
+
+// ===== Preview =====
+function updatePreview() {
+  const title = document.getElementById('scriptTitle').value || '未命名脚本';
+  const platform = document.getElementById('platform').value;
+  const brand = document.getElementById('brand').value;
+  const date = document.getElementById('scriptDate').value;
+  const totalDur = shots.reduce((a,s) => a + (s.duration||0), 0);
+
+  document.getElementById('previewTitle').textContent = title;
+  document.getElementById('previewMeta').textContent = [platform, brand, date].filter(Boolean).join(' · ');
+  document.getElementById('previewDuration').textContent = shots.length ? `总时长：${totalDur}秒（约${Math.floor(totalDur/60)}分${totalDur%60}秒）` : '';
+
+  const tbody = document.getElementById('previewBody');
+  if (!shots.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:40px">暂无分镜，请在左侧添加</td></tr>`;
+  } else {
+    tbody.innerHTML = shots.map((s,i) => `
+      <tr>
+        <td class="col-num">${i+1}</td>
+        <td class="col-type">${escHtml(s.type)}</td>
+        <td class="col-visual">${escHtml(s.visual)||'<span style="color:var(--text3)">-</span>'}</td>
+        <td class="col-copy">${escHtml(s.copy)||'<span style="color:var(--text3)">-</span>'}</td>
+        <td class="col-dur">${s.duration?s.duration+'s':'-'}</td>
+        <td class="col-note">${escHtml(s.note)||'-'}</td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('statShots').textContent = shots.length;
+  document.getElementById('statDuration').textContent = totalDur + 's';
+}
+
+// ===== Auto Save =====
+function autoSave() {
+  const data = {
+    shots, currentTemplate,
+    title: document.getElementById('scriptTitle').value,
+    platform: document.getElementById('platform').value,
+    brand: document.getElementById('brand').value,
+    date: document.getElementById('scriptDate').value
+  };
+  localStorage.setItem('scriptStudio_data', JSON.stringify(data));
+}
+
+// listen to title/meta changes for preview update
+['scriptTitle','platform','brand','scriptDate'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updatePreview);
+  document.getElementById(id).addEventListener('change', updatePreview);
+});
+
+// ===== Export JSON =====
+function exportJSON() {
+  autoSave();
+  const data = localStorage.getItem('scriptStudio_data');
+  const blob = new Blob([data], {type:'application/json'});
+  downloadBlob(blob, `脚本_${document.getElementById('scriptTitle').value||'未命名'}.json`);
+  showToast('JSON 导出成功', 'success');
+}
+
+// ===== Import JSON =====
+function importJSON() {
+  document.getElementById('fileInput').click();
+}
+function handleFileImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      const data = JSON.parse(ev.target.result);
+      shots = data.shots || [];
+      currentTemplate = data.currentTemplate || 'blank';
+      document.getElementById('scriptTitle').value = data.title || '';
+      document.getElementById('platform').value = data.platform || '';
+      document.getElementById('brand').value = data.brand || '';
+      document.getElementById('scriptDate').value = data.date || '';
+      renderTemplateChips();
+      renderShots();
+      updatePreview();
+      autoSave();
+      showToast('导入成功', 'success');
+    } catch(err) {
+      showToast('导入失败：文件格式错误', 'error');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ===== Export Word =====
+async function exportWord() {
+  if (typeof docx === 'undefined') { showToast('Word导出组件加载中，请稍后重试', 'error'); return; }
+  const title = document.getElementById('scriptTitle').value || '未命名脚本';
+  const platform = document.getElementById('platform').value;
+  const brand = document.getElementById('brand').value;
+  const date = document.getElementById('scriptDate').value;
+  const totalDur = shots.reduce((a,s) => a + (s.duration||0), 0);
+
+  const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, HeadingLevel, BorderStyle, ShadingType } = docx;
+
+  const headerCells = ['#','镜头','画面描述','文案/台词','时长','备注'].map(text =>
+    new TableCell({
+      children: [new Paragraph({ children: [new TextRun({ text, bold:true, color:'FFFFFF', size:20 })], alignment: AlignmentType.CENTER })],
+      shading: { type: ShadingType.SOLID, color: '4f6ef7' },
+      width: text==='#' ? { size:600, type:WidthType.DXA } : text==='时长' ? { size:1000, type:WidthType.DXA } : { size:2200, type:WidthType.DXA }
+    })
+  );
+
+  const rows = [new TableRow({ children: headerCells })];
+
+  shots.forEach((s, i) => {
+    const cells = [
+      String(i+1), s.type||'', s.visual||'', s.copy||'', (s.duration?s.duration+'s':''), s.note||''
+    ].map((text, ci) =>
+      new TableCell({
+        children: [new Paragraph({
+          children: [new TextRun({ text, size:18 })],
+          alignment: ci===0||ci===4 ? AlignmentType.CENTER : AlignmentType.LEFT
+        })],
+        width: ci===0 ? { size:600, type:WidthType.DXA } : ci===4 ? { size:1000, type:WidthType.DXA } : { size:2200, type:WidthType.DXA }
+      })
+    );
+    rows.push(new TableRow({ children: cells }));
+  });
+
+  const metaParts = [platform, brand, date].filter(Boolean);
+  const children = [
+    new Paragraph({ text: title, heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER }),
+  ];
+  if (metaParts.length) {
+    children.push(new Paragraph({ children: [new TextRun({ text: metaParts.join(' · '), color:'666666', size:18 })], alignment: AlignmentType.CENTER }));
+  }
+  children.push(new Paragraph({ children: [new TextRun({ text: `总时长：${totalDur}秒（约${Math.floor(totalDur/60)}分${totalDur%60}秒）`, size:18 })], alignment: AlignmentType.CENTER }));
+  children.push(new Paragraph({ text: '' }));
+  children.push(new Table({ rows, width: { size:100, type:WidthType.PERCENTAGE } }));
+
+  const doc = new Document({
+    sections: [{ children }]
+  });
+
+  const blob = await Packer.toBlob(doc);
+  downloadBlob(blob, `脚本_${title}.docx`);
+  showToast('Word 导出成功', 'success');
+}
+
+// ===== Export Excel =====
+function exportExcel() {
+  if (typeof XLSX === 'undefined') { showToast('Excel导出组件加载中，请稍后重试', 'error'); return; }
+  const title = document.getElementById('scriptTitle').value || '未命名脚本';
+  const platform = document.getElementById('platform').value;
+  const brand = document.getElementById('brand').value;
+  const date = document.getElementById('scriptDate').value;
+  const totalDur = shots.reduce((a,s) => a + (s.duration||0), 0);
+
+  const header = ['序号','镜头类型','画面描述','文案/台词','时长(秒)','备注'];
+  const rows = shots.map((s,i) => [i+1, s.type, s.visual, s.copy, s.duration||0, s.note]);
+
+  // Add summary rows
+  rows.push([]);
+  rows.push(['', '', '', '总时长', totalDur, '']);
+
+  const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+  // Column widths
+  ws['!cols'] = [{wch:5},{wch:8},{wch:30},{wch:40},{wch:8},{wch:20}];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '脚本');
+  XLSX.writeFile(wb, `脚本_${title}.xlsx`);
+  showToast('Excel 导出成功', 'success');
+}
+
+// ===== Utilities =====
+function downloadBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(a.href); }, 100);
+}
+
+function showToast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + type;
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ===== Start =====
+init();
+</script>
+
+<!-- AIGC: {"Label":"value1","ContentProducer":"001191110000802100433B11010001191110000802100433B11010","ProduceID":"43df8e46-078f-4518-aea3-5c891251b1e6","ReservedCode1":"72dafc97cd38b92e5f3d5cdfd0dfbbe6","ContentPropagator":"001191110000802100433B11010001191110000802100433B11010","PropagateID":"ef19c880-6769-46c1-91ee-2eaf7346615d","ReservedCode2":"2734827274df537123a472bf4de01eb5"} -->
+</body>
+</html>
